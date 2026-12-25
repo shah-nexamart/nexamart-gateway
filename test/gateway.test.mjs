@@ -15,7 +15,9 @@ test("gateway enforces sign-in and origin and sets correlation headers", async (
   assert.equal(health.status, 200);
   assert.ok(health.headers.get("x-request-id"));
   assert.equal((await fetch(url + "/protected")).status, 401);
-  assert.equal((await fetch(url + "/api/orders")).status, 401);
+  const denied = await fetch(url + "/api/orders");
+  assert.equal(denied.status, 401);
+  assert.match(denied.headers.get("cache-control"), /no-store/);
   assert.equal(
     (
       await fetch(url + "/api/auth/refresh", {

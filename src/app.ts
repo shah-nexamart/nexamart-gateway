@@ -11,6 +11,10 @@ import healthRouter from "./routes/health";
 
 export function createApp(): Application {
   const app = express();
+  const proxies = process.env.TRUSTED_PROXY_CIDRS?.split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  if (proxies?.length) app.set("trust proxy", proxies);
   const origins = (
     process.env.WEB_ORIGIN || "http://localhost:3000,http://localhost:5173"
   ).split(",");
@@ -28,6 +32,10 @@ export function createApp(): Application {
     const id = randomUUID();
     req.headers["x-request-id"] = id;
     res.set("X-Request-Id", id);
+    if (req.path.startsWith("/api/")) {
+      res.set("Cache-Control", "private, no-store");
+      if (!req.path.startsWith("/api/auth/")) delete req.headers.cookie;
+    }
     if (req.headers.origin && !origins.includes(req.headers.origin)) {
       res.status(403).json({ message: "Origin denied" });
       return;
@@ -47,7 +55,14 @@ export function createApp(): Application {
   );
   app.use("/protected", protectedTestRouter);
   for (const route of ["login", "register", "google", "refresh", "logout"]) {
-    app.use("/api/auth/" + route, rateLimit({ windowMs: 60000, limit: 5 }));
+    app.use(
+      "/api/auth/" + route,
+      rateLimit({
+        windowMs: 60000,
+        limit: 5,
+        skip: (req) => req.method !== "POST",
+      }),
+    );
   }
   app.use(
     "/api/auth/login",
